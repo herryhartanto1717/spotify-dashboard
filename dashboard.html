@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spotify Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ══════════════════════════════════════════════════
+   CSS VARIABLES & RESET
+══════════════════════════════════════════════════ */
+:root {
+  --bg:#0a0a0f; --surface:#111118; --surface2:#16161f; --border:#252535;
+  --green:#1DB954; --orange:#FF6B35; --purple:#7B61FF; --gold:#FFD700;
+  --cyan:#00D4FF; --pink:#E91E8C; --teal:#06D6A0; --red:#FF4444;
+  --grid:#1a1a2a; --text:#FFFFFF; --muted:#8888aa; --dim:#555570;
+  --r:20px; --rsm:12px; --pad:24px; --gap:20px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;min-height:100vh;overflow-x:hidden}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse at 0% 0%,rgba(29,185,84,.08) 0%,transparent 55%),
+    radial-gradient(ellipse at 100% 100%,rgba(123,97,255,.08) 0%,transparent 55%),
+    radial-gradient(ellipse at 100% 0%,rgba(0,212,255,.05) 0%,transparent 40%);
+}
+
+/* ══════════════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════════════ */
+.header{
+  position:sticky;top:0;z-index:100;
+  background:rgba(10,10,15,.95);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+}
+.header-inner{
+  max-width:1440px;margin:0 auto;padding:0 var(--pad);
+  height:68px;display:flex;align-items:center;justify-content:space-between;
+}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{
+  width:36px;height:36px;background:var(--green);border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 20px rgba(29,185,84,.4);flex-shrink:0;
+}
+.logo-icon svg{width:20px;height:20px;fill:#000}
+.logo-text{
+  font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:800;letter-spacing:-.03em;
+  background:linear-gradient(135deg,var(--green),var(--cyan) 50%,var(--purple));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.header-right{display:flex;align-items:center;gap:10px}
+.pill{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:100px;padding:5px 14px;font-size:.68rem;color:var(--muted);
+}
+.pill strong{color:var(--text)}
+.db-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(29,185,84,.1);border:1px solid rgba(29,185,84,.3);
+  border-radius:100px;padding:5px 12px;font-size:.65rem;color:var(--green);
+}
+.db-badge::before{
+  content:'';width:7px;height:7px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px var(--green);animation:pulse 2s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ══════════════════════════════════════════════════
+   NAV TABS
+══════════════════════════════════════════════════ */
+.nav-tabs{
+  position:sticky;top:68px;z-index:99;
+  background:rgba(10,10,15,.9);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.nav-inner{max-width:1440px;margin:0 auto;padding:0 var(--pad);display:flex;gap:2px}
+.tab-btn{
+  background:none;border:none;color:var(--muted);
+  font-family:'DM Mono',monospace;font-size:.71rem;letter-spacing:.07em;text-transform:uppercase;
+  padding:14px 20px;cursor:pointer;border-bottom:2px solid transparent;
+  transition:all .2s;position:relative;top:1px;white-space:nowrap;
+}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--green);border-bottom-color:var(--green)}
+.tab-count{
+  background:rgba(29,185,84,.15);color:var(--green);
+  border-radius:100px;padding:1px 7px;font-size:.58rem;margin-left:6px;
+}
+
+/* ══════════════════════════════════════════════════
+   MAIN & PANELS
+══════════════════════════════════════════════════ */
+.main{max-width:1440px;margin:0 auto;padding:var(--pad);position:relative;z-index:1}
+.tab-panel{display:none;animation:fadeUp .35s ease}
+.tab-panel.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+
+/* ══════════════════════════════════════════════════
+   LOADING SKELETON
+══════════════════════════════════════════════════ */
+.skeleton{
+  background:linear-gradient(90deg,var(--surface) 25%,var(--surface2) 50%,var(--surface) 75%);
+  background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:8px;
+}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.loading-overlay{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(10,10,15,.6);border-radius:var(--r);z-index:10;
+  font-size:.7rem;color:var(--muted);gap:8px;
+}
+.spinner{
+  width:18px;height:18px;border:2px solid var(--border);
+  border-top-color:var(--green);border-radius:50%;animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ══════════════════════════════════════════════════
+   KPI STRIP
+══════════════════════════════════════════════════ */
+.kpi-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:var(--gap);margin-bottom:var(--gap)}
+.kpi-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);position:relative;overflow:hidden;
+  transition:transform .2s,box-shadow .2s;cursor:default;
+}
+.kpi-card:hover{transform:translateY(-3px);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:var(--r) var(--r) 0 0}
+.kpi-card::after{content:'';position:absolute;top:0;right:0;width:70px;height:70px;border-radius:0 var(--r) 0 70px;opacity:.07}
+.kpi-card:nth-child(1)::before,.kpi-card:nth-child(1)::after{background:var(--green)}
+.kpi-card:nth-child(2)::before,.kpi-card:nth-child(2)::after{background:var(--cyan)}
+.kpi-card:nth-child(3)::before,.kpi-card:nth-child(3)::after{background:var(--purple)}
+.kpi-card:nth-child(4)::before,.kpi-card:nth-child(4)::after{background:var(--gold)}
+.kpi-card:nth-child(5)::before,.kpi-card:nth-child(5)::after{background:var(--pink)}
+.kpi-card:nth-child(6)::before,.kpi-card:nth-child(6)::after{background:var(--orange)}
+.kpi-icon{font-size:1rem;margin-bottom:10px;display:block}
+.kpi-label{font-size:.58rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+.kpi-val{font-family:'Syne',sans-serif;font-size:1.85rem;font-weight:800;letter-spacing:-.04em;line-height:1}
+.kpi-card:nth-child(1) .kpi-val{color:var(--green)}
+.kpi-card:nth-child(2) .kpi-val{color:var(--cyan)}
+.kpi-card:nth-child(3) .kpi-val{color:var(--purple)}
+.kpi-card:nth-child(4) .kpi-val{color:var(--gold)}
+.kpi-card:nth-child(5) .kpi-val{color:var(--pink)}
+.kpi-card:nth-child(6) .kpi-val{color:var(--orange)}
+.kpi-sub{font-size:.57rem;color:var(--dim);margin-top:8px}
+
+/* ══════════════════════════════════════════════════
+   GRID & CARD
+══════════════════════════════════════════════════ */
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap)}
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap)}
+.col-2{grid-column:span 2}
+.col-3{grid-column:span 3}
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);position:relative;transition:transform .2s,box-shadow .2s;
+}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.35)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}
+.card-title{font-family:'Syne',sans-serif;font-size:.86rem;font-weight:700;letter-spacing:-.01em;color:var(--text)}
+.card-sub{font-size:.61rem;color:var(--muted);margin-top:4px;letter-spacing:.03em}
+.card-badge{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--rsm);padding:3px 10px;font-size:.58rem;color:var(--muted);white-space:nowrap;flex-shrink:0;
+}
+.cw   {position:relative;height:240px}
+.cw-lg{position:relative;height:310px}
+.cw-sm{position:relative;height:210px}
+.cw-xl{position:relative;height:480px}
+
+/* ══════════════════════════════════════════════════
+   SECTION HEADER
+══════════════════════════════════════════════════ */
+.section-hd{display:flex;align-items:center;gap:12px;margin:28px 0 16px}
+.section-line{flex:1;height:1px;background:linear-gradient(to right,var(--border),transparent)}
+.section-lbl{font-family:'Syne',sans-serif;font-size:.63rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.section-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* ══════════════════════════════════════════════════
+   DATA TABLE
+══════════════════════════════════════════════════ */
+.dtable{width:100%;border-collapse:collapse;font-size:.7rem}
+.dtable th{color:var(--muted);font-size:.57rem;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);letter-spacing:.08em;text-transform:uppercase}
+.dtable td{padding:9px 10px;border-bottom:1px solid rgba(37,37,53,.5);vertical-align:middle}
+.dtable tr:last-child td{border-bottom:none}
+.dtable tr:hover td{background:rgba(29,185,84,.03)}
+.rank{background:var(--surface2);border-radius:6px;padding:2px 8px;font-size:.58rem;color:var(--muted);min-width:26px;text-align:center;display:inline-block}
+.rank.gold{background:rgba(255,215,0,.15);color:var(--gold)}
+.rank.silver{background:rgba(200,200,200,.15);color:#C0C0C0}
+.rank.bronze{background:rgba(205,127,50,.15);color:#CD7F32}
+.pop-bar-wrap{display:flex;align-items:center;gap:8px}
+.pop-bar-bg{flex:1;height:5px;background:var(--grid);border-radius:3px;overflow:hidden}
+.pop-bar-fill{height:100%;border-radius:3px}
+.tname{color:var(--text);font-weight:500;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tartist{color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gtag{background:rgba(29,185,84,.12);color:var(--green);border-radius:5px;padding:2px 9px;font-size:.58rem;white-space:nowrap}
+.pbadge{border-radius:100px;padding:2px 10px;font-size:.58rem;display:inline-block;margin:2px}
+
+/* ══════════════════════════════════════════════════
+   HEATMAP
+══════════════════════════════════════════════════ */
+.hmtable{width:100%;border-collapse:collapse;font-size:.65rem}
+.hmtable th{color:var(--muted);font-size:.55rem;text-transform:uppercase;letter-spacing:.08em;padding:7px 8px;text-align:center}
+.hmtable th:first-child{text-align:left}
+.hmtable td{padding:5px 8px;border-bottom:1px solid rgba(37,37,53,.35);text-align:center}
+.hmtable td:first-child{text-align:left;color:var(--text)}
+.hmcell{border-radius:5px;padding:3px 8px;font-size:.59rem;font-weight:500}
+
+/* ══════════════════════════════════════════════════
+   TRACKS TABLE (paginated)
+══════════════════════════════════════════════════ */
+.tracks-toolbar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center}
+.search-input{
+  background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);
+  padding:8px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:.72rem;
+  outline:none;transition:border-color .2s;flex:1;min-width:180px;
+}
+.search-input:focus{border-color:var(--green)}
+.search-input::placeholder{color:var(--dim)}
+.select-genre{
+  background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);
+  padding:8px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:.72rem;
+  outline:none;cursor:pointer;
+}
+.pagination{display:flex;align-items:center;gap:8px;margin-top:16px;justify-content:center}
+.page-btn{
+  background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);
+  padding:6px 12px;color:var(--muted);font-family:'DM Mono',monospace;font-size:.68rem;
+  cursor:pointer;transition:all .2s;
+}
+.page-btn:hover,.page-btn.active{background:rgba(29,185,84,.15);border-color:var(--green);color:var(--green)}
+.page-btn:disabled{opacity:.4;cursor:not-allowed}
+.page-info{font-size:.65rem;color:var(--muted)}
+.explicit-badge{background:rgba(233,30,140,.15);color:var(--pink);border-radius:4px;padding:1px 7px;font-size:.57rem}
+.clean-badge{background:rgba(29,185,84,.12);color:var(--green);border-radius:4px;padding:1px 7px;font-size:.57rem}
+
+/* ══════════════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════════════ */
+@media(max-width:1100px){
+  .kpi-strip{grid-template-columns:repeat(3,1fr)}
+  .grid-3{grid-template-columns:repeat(2,1fr)}
+  .col-2{grid-column:span 1}
+}
+@media(max-width:700px){
+  .kpi-strip{grid-template-columns:repeat(2,1fr)}
+  .grid-3,.grid-2{grid-template-columns:1fr}
+  .col-2,.col-3{grid-column:span 1}
+  .header-right .pill{display:none}
+  .tab-btn{padding:12px 12px;font-size:.65rem}
+}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════
+     HEADER
+════════════════════════════════════ -->
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+      </div>
+      <span class="logo-text">Spotify Analytics</span>
+    </div>
+    <div class="header-right">
+      <div class="db-badge">SQLite</div>
+      <div class="pill"><strong id="h-tracks">—</strong> tracks</div>
+      <div class="pill"><strong id="h-genres">—</strong> genres</div>
+      <div class="pill"><strong id="h-artists">—</strong> artists</div>
+    </div>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════
+     NAV TABS
+════════════════════════════════════ -->
+<nav class="nav-tabs">
+  <div class="nav-inner">
+    <button class="tab-btn active" data-tab="overview">Overview<span class="tab-count">6</span></button>
+    <button class="tab-btn" data-tab="genre">Genre Deep-Dive<span class="tab-count">6</span></button>
+    <button class="tab-btn" data-tab="artists">Artists<span class="tab-count">4</span></button>
+    <button class="tab-btn" data-tab="advanced">Advanced<span class="tab-count">4</span></button>
+    <button class="tab-btn" data-tab="tracks">All Tracks<span class="tab-count">∞</span></button>
+  </div>
+</nav>
+
+<!-- ════════════════════════════════════
+     MAIN
+════════════════════════════════════ -->
+<main class="main">
+
+<!-- ══ TAB 1: OVERVIEW ══ -->
+<div class="tab-panel active" id="tab-overview">
+
+  <!-- KPI -->
+  <div class="kpi-strip" style="margin-top:24px">
+    <div class="kpi-card"><span class="kpi-icon">🎵</span><div class="kpi-label">Total Tracks</div><div class="kpi-val" id="kpi-tracks">—</div><div class="kpi-sub">across all genres</div></div>
+    <div class="kpi-card"><span class="kpi-icon">🎸</span><div class="kpi-label">Total Genres</div><div class="kpi-val" id="kpi-genres">—</div><div class="kpi-sub">unique categories</div></div>
+    <div class="kpi-card"><span class="kpi-icon">🎤</span><div class="kpi-label">Total Artists</div><div class="kpi-val" id="kpi-artists">—</div><div class="kpi-sub">unique artists</div></div>
+    <div class="kpi-card"><span class="kpi-icon">⭐</span><div class="kpi-label">Avg Popularity</div><div class="kpi-val" id="kpi-pop">—</div><div class="kpi-sub">out of 100</div></div>
+    <div class="kpi-card"><span class="kpi-icon">🔞</span><div class="kpi-label">% Explicit</div><div class="kpi-val" id="kpi-exp">—</div><div class="kpi-sub">explicit content</div></div>
+    <div class="kpi-card"><span class="kpi-icon">⏱️</span><div class="kpi-label">Avg Duration</div><div class="kpi-val" id="kpi-dur">—</div><div class="kpi-sub">minutes per track</div></div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--green)"></div><div class="section-lbl">Track Performance</div><div class="section-line"></div></div>
+
+  <div class="grid-3">
+    <div class="card col-2">
+      <div class="card-head"><div><div class="card-title">Top 15 Most Popular Tracks</div><div class="card-sub">Ranked by Spotify popularity score</div></div><div class="card-badge">ORDER BY popularity DESC</div></div>
+      <table class="dtable" id="top-tracks-tbl"></table>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:var(--gap)">
+      <div class="card" style="flex:1">
+        <div class="card-head"><div><div class="card-title">Explicit vs Clean</div><div class="card-sub">Content type & avg popularity</div></div></div>
+        <div class="cw-sm"><canvas id="c-exp-donut"></canvas></div>
+      </div>
+      <div class="card" style="flex:1">
+        <div class="card-head"><div><div class="card-title">Popularity Tiers</div><div class="card-sub">Unknown · Low · Med · High · Viral</div></div></div>
+        <div class="cw-sm"><canvas id="c-tier-donut"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--purple)"></div><div class="section-lbl">Distribution</div><div class="section-line"></div></div>
+
+  <div class="grid-3">
+    <div class="card col-2">
+      <div class="card-head"><div><div class="card-title">Popularity Score Distribution</div><div class="card-sub">Track count per 5-point bucket — plasma colormap</div></div><div class="card-badge">20 buckets · 0–100</div></div>
+      <div class="cw"><canvas id="c-histogram"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Duration vs Popularity</div><div class="card-sub">Count (bar) + avg score (line)</div></div></div>
+      <div class="cw"><canvas id="c-dur-bucket"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--gold)"></div><div class="section-lbl">Album Rankings</div><div class="section-line"></div></div>
+
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">Top Albums by Average Popularity</div><div class="card-sub">Minimum 3 tracks per album</div></div><div class="card-badge">HAVING COUNT(*) ≥ 3</div></div>
+    <div class="cw"><canvas id="c-top-albums"></canvas></div>
+  </div>
+</div>
+
+<!-- ══ TAB 2: GENRE ══ -->
+<div class="tab-panel" id="tab-genre">
+  <div style="height:24px"></div>
+  <div class="grid-3">
+    <div class="card col-2">
+      <div class="card-head"><div><div class="card-title">Average Popularity by Genre — Top 15</div><div class="card-sub">Mean popularity score per genre</div></div><div class="card-badge">GROUP BY genre</div></div>
+      <div class="cw-lg"><canvas id="c-genre-pop"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Average Duration by Genre</div><div class="card-sub">Top 12 terpanjang — menit</div></div></div>
+      <div class="cw-lg"><canvas id="c-genre-dur"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--pink)"></div><div class="section-lbl">Content Analysis</div><div class="section-line"></div></div>
+
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Explicit Rate by Genre</div><div class="card-sub">pink>50% · orange>25% · purple other</div></div></div>
+      <div class="cw-lg"><canvas id="c-genre-exp"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Zero Popularity Tracks</div><div class="card-sub">Undiscovered tracks per genre</div></div></div>
+      <div class="cw-lg"><canvas id="c-genre-zero"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Explicit vs Clean Popularity</div><div class="card-sub">Avg score comparison</div></div></div>
+      <div class="cw-lg"><canvas id="c-genre-exclean"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--gold)"></div><div class="section-lbl">Heatmap</div><div class="section-line"></div></div>
+
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">Popularity Tier Heatmap by Genre</div><div class="card-sub">% tracks in each tier — top 15 genres by Viral%</div></div><div class="card-badge">4 tiers</div></div>
+    <div style="overflow-x:auto;margin-top:4px"><table class="hmtable" id="heatmap-tbl"></table></div>
+  </div>
+</div>
+
+<!-- ══ TAB 3: ARTISTS ══ -->
+<div class="tab-panel" id="tab-artists">
+  <div style="height:24px"></div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Artists with Most Tracks</div><div class="card-sub">Prolific contributors</div></div><div class="card-badge">ORDER BY COUNT(*)</div></div>
+      <div class="cw-lg"><canvas id="c-art-most"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Artists by Average Popularity</div><div class="card-sub">Min 3 tracks — highest mean score</div></div><div class="card-badge">HAVING COUNT(*) ≥ 3</div></div>
+      <div class="cw-lg"><canvas id="c-art-pop"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--cyan)"></div><div class="section-lbl">Track Details</div><div class="section-line"></div></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Longest Tracks</div><div class="card-sub">Top 15 by duration</div></div><div class="card-badge">ORDER BY duration_ms DESC</div></div>
+      <div class="cw-xl"><canvas id="c-longest"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Multi-Genre Artists</div><div class="card-sub">Artists spanning most genres — min 3 tracks</div></div><div class="card-badge">COUNT(DISTINCT genre)</div></div>
+      <div style="overflow-x:auto;margin-top:4px"><table class="dtable" id="multi-genre-tbl"></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB 4: ADVANCED ══ -->
+<div class="tab-panel" id="tab-advanced">
+  <div style="height:24px"></div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Genre Landscape Bubble</div><div class="card-sub">x=avg duration · y=avg popularity · size=track count</div></div></div>
+      <div class="cw-xl"><canvas id="c-bubble1"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Genre Diversity Bubble</div><div class="card-sub">x=unique artists · y=pop range · size=avg pop</div></div></div>
+      <div class="cw-xl"><canvas id="c-bubble2"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-hd"><div class="section-dot" style="background:var(--teal)"></div><div class="section-lbl">Scatter Analysis</div><div class="section-line"></div></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Explicit Rate vs Avg Popularity</div><div class="card-sub">Per genre · colored by tier · trendline</div></div></div>
+      <div class="cw-xl"><canvas id="c-scatter1"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Duration vs Popularity — 1,500 Samples</div><div class="card-sub">green=clean · red=explicit · trendline</div></div></div>
+      <div class="cw-xl"><canvas id="c-scatter2"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB 5: ALL TRACKS ══ -->
+<div class="tab-panel" id="tab-tracks">
+  <div style="height:24px"></div>
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">All Tracks</div><div class="card-sub">Search, filter & browse all 6,300 tracks</div></div>
+      <div id="tracks-count" class="card-badge">— results</div>
+    </div>
+    <div class="tracks-toolbar">
+      <input class="search-input" id="track-search" placeholder="🔍 Cari nama track atau artist..." type="text">
+      <select class="select-genre" id="genre-filter"><option value="">All Genres</option></select>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="dtable">
+        <thead><tr><th>#</th><th>Track</th><th>Artist</th><th>Genre</th><th>Duration</th><th>Explicit</th><th style="width:150px">Popularity</th></tr></thead>
+        <tbody id="tracks-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="tracks-pagination"></div>
+  </div>
+</div>
+
+</main>
+
+<!-- ════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════ -->
+<script>
+// ════════════════════════════════════════════════════
+// CHART.JS DEFAULTS
+// ════════════════════════════════════════════════════
+Chart.defaults.color = '#8888aa';
+Chart.defaults.borderColor = '#1a1a2a';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const TT = {
+  backgroundColor:'#12121c', borderColor:'#252535', borderWidth:1,
+  titleColor:'#FFFFFF', bodyColor:'#8888aa',
+  padding:12, cornerRadius:10, displayColors:true, boxWidth:10, boxHeight:10,
+};
+const C = {
+  green:'#1DB954', orange:'#FF6B35', purple:'#7B61FF', gold:'#FFD700',
+  cyan:'#00D4FF', pink:'#E91E8C', teal:'#06D6A0', red:'#FF4444',
+};
+const PAL = [
+  '#1DB954','#00D4FF','#7B61FF','#FFD700','#E91E8C','#FF6B35',
+  '#06D6A0','#FF4444','#4ECDC4','#A8E6CF','#FFB347','#B19CD9',
+  '#87CEEB','#DDA0DD','#98FB98',
+];
+
+// ════════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════════
+function linReg(pts) {
+  const n = pts.length; let sx=0,sy=0,sxy=0,sx2=0;
+  pts.forEach(p=>{sx+=p.x;sy+=p.y;sxy+=p.x*p.y;sx2+=p.x*p.x});
+  const m=(n*sxy-sx*sy)/(n*sx2-sx*sx), b=(sy-m*sx)/n;
+  return {m,b};
+}
+function plasma(t) {
+  const c=v=>Math.round(Math.max(0,Math.min(255,v)));
+  return `rgb(${c(13+215*t-150*t*t+100*t**3)},${c(-50+400*t-450*t*t+200*t**3)},${c(140-80*t+100*t*t-50*t**3)})`;
+}
+function viridis(t) {
+  return `rgb(${Math.round(68+(253-68)*t**.8)},${Math.round(1+(231-1)*t)},${Math.round(84+(37-84)*t)})`;
+}
+function cool(i,n){return `hsl(${200+i*(80/n)},68%,58%)`}
+function trunc(s,n){return s&&s.length>n?s.slice(0,n)+'…':(s||'')}
+function rankBadge(i){
+  if(i===0)return'<span class="rank gold">1</span>';
+  if(i===1)return'<span class="rank silver">2</span>';
+  if(i===2)return'<span class="rank bronze">3</span>';
+  return`<span class="rank">${i+1}</span>`;
+}
+function minsec(ms){
+  const m=Math.floor(ms/60000), s=Math.floor((ms%60000)/1000);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+// ════════════════════════════════════════════════════
+// API FETCH — tarik data dari Flask endpoints
+// ════════════════════════════════════════════════════
+async function api(endpoint) {
+  const res = await fetch(endpoint);
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  return res.json();
+}
+
+// ════════════════════════════════════════════════════
+// CHART REGISTRY — destroy sebelum re-render
+// ════════════════════════════════════════════════════
+const charts = {};
+function mkChart(id, config) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), config);
+  return charts[id];
+}
+
+// ════════════════════════════════════════════════════
+// KPI
+// ════════════════════════════════════════════════════
+async function loadKPI() {
+  const d = await api('/api/kpi');
+  document.getElementById('kpi-tracks').textContent  = (+d.total_tracks).toLocaleString();
+  document.getElementById('kpi-genres').textContent  = d.total_genres;
+  document.getElementById('kpi-artists').textContent = (+d.total_artists).toLocaleString();
+  document.getElementById('kpi-pop').textContent     = d.avg_pop;
+  document.getElementById('kpi-exp').textContent     = d.pct_explicit + '%';
+  document.getElementById('kpi-dur').textContent     = d.avg_dur_min + 'm';
+  document.getElementById('h-tracks').textContent    = (+d.total_tracks).toLocaleString();
+  document.getElementById('h-genres').textContent    = d.total_genres;
+  document.getElementById('h-artists').textContent   = (+d.total_artists).toLocaleString();
+}
+
+// ════════════════════════════════════════════════════
+// TOP TRACKS TABLE
+// ════════════════════════════════════════════════════
+async function loadTopTracks() {
+  const data = await api('/api/top_tracks');
+  const tbl = document.getElementById('top-tracks-tbl');
+  let h = `<thead><tr><th>#</th><th>Track</th><th>Artist</th><th>Genre</th><th style="width:160px">Popularity</th></tr></thead><tbody>`;
+  data.forEach((t,i) => {
+    const col = t.popularity>=80?C.green:t.popularity>=60?C.cyan:C.purple;
+    h += `<tr>
+      <td>${rankBadge(i)}</td>
+      <td><span class="tname" title="${t.name}">${trunc(t.name,28)}</span></td>
+      <td><span class="tartist">${trunc(t.artists,22)}</span></td>
+      <td><span class="gtag">${t.genre}</span></td>
+      <td><div class="pop-bar-wrap">
+        <div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${t.popularity}%;background:${col}"></div></div>
+        <span style="font-size:.62rem;color:${col};min-width:26px;text-align:right">${t.popularity}</span>
+      </div></td>
+    </tr>`;
+  });
+  tbl.innerHTML = h + '</tbody>';
+}
+
+// ════════════════════════════════════════════════════
+// EXPLICIT DONUT
+// ════════════════════════════════════════════════════
+async function loadExplicitDonut() {
+  const data = await api('/api/explicit_split');
+  mkChart('c-exp-donut', {
+    type:'doughnut',
+    data:{
+      labels: data.map(d=>`${d.label} (avg ${d.avg_pop})`),
+      datasets:[{data:data.map(d=>d.count), backgroundColor:[C.green+'cc',C.pink+'cc'], borderColor:[C.green,C.pink], borderWidth:2, hoverOffset:8}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{padding:14,font:{size:10}}},tooltip:{...TT}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// TIER DONUT + HISTOGRAM
+// ════════════════════════════════════════════════════
+async function loadPopDistribution() {
+  const {tiers, histogram} = await api('/api/pop_distribution');
+
+  // Tier Donut
+  const tc = {Unknown:'#555570',Low:C.orange,Medium:C.purple,High:C.green,Viral:C.gold};
+  const order = ['Unknown','Low','Medium','High','Viral'];
+  const sorted = order.map(t=>tiers.find(d=>d.tier===t)).filter(Boolean);
+  mkChart('c-tier-donut', {
+    type:'doughnut',
+    data:{labels:sorted.map(d=>d.tier), datasets:[{data:sorted.map(d=>d.count), backgroundColor:sorted.map(d=>(tc[d.tier]||'#888')+'cc'), borderColor:sorted.map(d=>tc[d.tier]||'#888'), borderWidth:2, hoverOffset:8}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{padding:10,font:{size:9}}},tooltip:{...TT}}}
+  });
+
+  // Histogram
+  mkChart('c-histogram', {
+    type:'bar',
+    data:{labels:histogram.map(d=>d.bucket), datasets:[{label:'Tracks', data:histogram.map(d=>d.count), backgroundColor:histogram.map(d=>plasma(d.lo/95)), borderWidth:0, borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{...TT}},scales:{x:{grid:{color:'#1a1a2a'},ticks:{maxRotation:45,font:{size:9}}},y:{grid:{color:'#1a1a2a'}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// DURATION BUCKETS
+// ════════════════════════════════════════════════════
+async function loadDurBuckets() {
+  const data = await api('/api/duration_buckets');
+  mkChart('c-dur-bucket', {
+    type:'bar',
+    data:{
+      labels:data.map(d=>d.bucket),
+      datasets:[
+        {label:'Track Count', data:data.map(d=>d.count), backgroundColor:C.purple+'88', borderColor:C.purple, borderWidth:1, borderRadius:5, yAxisID:'y'},
+        {label:'Avg Popularity', data:data.map(d=>d.avg_pop), type:'line', borderColor:C.gold, backgroundColor:C.gold+'18', borderWidth:2.5, pointRadius:5, pointBackgroundColor:C.gold, fill:false, yAxisID:'y2', tension:0.35}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'top',labels:{padding:14,font:{size:9}}},tooltip:{...TT}},
+      scales:{x:{grid:{color:'#1a1a2a'}},y:{grid:{color:'#1a1a2a'},title:{display:true,text:'Count',color:C.purple,font:{size:9}}},y2:{position:'right',grid:{display:false},title:{display:true,text:'Avg Pop',color:C.gold,font:{size:9}},min:0,max:55}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// TOP ALBUMS
+// ════════════════════════════════════════════════════
+async function loadTopAlbums() {
+  const data = await api('/api/top_albums');
+  mkChart('c-top-albums', {
+    type:'bar',
+    data:{labels:data.map(d=>trunc(d.album,34)), datasets:[{label:'Avg Popularity', data:data.map(d=>d.avg_pop), backgroundColor:data.map((_,i)=>viridis(i/9)+'cc'), borderColor:data.map((_,i)=>viridis(i/9)), borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{afterLabel:ctx=>`Artist: ${data[ctx.dataIndex].artists}  |  Tracks: ${data[ctx.dataIndex].tracks}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},min:0,max:100},y:{grid:{display:false}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// GENRE POPULARITY
+// ════════════════════════════════════════════════════
+async function loadGenrePop() {
+  const data = await api('/api/genre_popularity');
+  mkChart('c-genre-pop', {
+    type:'bar',
+    data:{labels:data.map(d=>d.genre), datasets:[{label:'Avg Popularity', data:data.map(d=>d.avg_pop), backgroundColor:PAL.map(c=>c+'bb'), borderColor:PAL, borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{afterLabel:ctx=>`Tracks: ${data[ctx.dataIndex].tracks}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},min:0,max:80},y:{grid:{display:false}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// GENRE DURATION
+// ════════════════════════════════════════════════════
+async function loadGenreDur() {
+  const data = await api('/api/genre_duration');
+  mkChart('c-genre-dur', {
+    type:'bar',
+    data:{labels:data.map(d=>d.genre), datasets:[{label:'Avg Duration (min)', data:data.map(d=>d.avg_min), backgroundColor:C.cyan+'88', borderColor:C.cyan, borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'minutes',color:C.cyan,font:{size:9}}},y:{grid:{display:false}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// GENRE EXPLICIT RATE
+// ════════════════════════════════════════════════════
+async function loadGenreExp() {
+  const data = await api('/api/explicit_by_genre');
+  mkChart('c-genre-exp', {
+    type:'bar',
+    data:{labels:data.map(d=>d.genre), datasets:[{label:'% Explicit', data:data.map(d=>d.explicit_pct),
+      backgroundColor:data.map(d=>d.explicit_pct>50?C.pink+'aa':d.explicit_pct>25?C.orange+'aa':C.purple+'aa'),
+      borderColor:data.map(d=>d.explicit_pct>50?C.pink:d.explicit_pct>25?C.orange:C.purple), borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:ctx=>ctx.parsed.x+'% explicit'}}},
+      scales:{x:{grid:{color:'#1a1a2a'},max:100},y:{grid:{display:false}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// GENRE ZERO POP
+// ════════════════════════════════════════════════════
+async function loadGenreZero() {
+  const data = await api('/api/genre_zero_pop');
+  mkChart('c-genre-zero', {
+    type:'bar',
+    data:{labels:data.map(d=>d.genre), datasets:[{label:'Zero Pop Tracks', data:data.map(d=>d.zero_count), backgroundColor:C.red+'88', borderColor:C.red, borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT}},
+      scales:{x:{grid:{color:'#1a1a2a'}},y:{grid:{display:false}}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// GENRE EXPLICIT VS CLEAN
+// ════════════════════════════════════════════════════
+async function loadGenreExpClean() {
+  const data = await api('/api/explicit_vs_clean_genre');
+  mkChart('c-genre-exclean', {
+    type:'bar',
+    data:{labels:data.map(d=>d.genre), datasets:[
+      {label:'Clean', data:data.map(d=>d.clean_pop), backgroundColor:C.green+'88', borderColor:C.green, borderWidth:1, borderRadius:4},
+      {label:'Explicit', data:data.map(d=>d.exp_pop), backgroundColor:C.pink+'88', borderColor:C.pink, borderWidth:1, borderRadius:4}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'top',labels:{padding:14,font:{size:9}}},tooltip:{...TT}},
+      scales:{x:{grid:{display:false},ticks:{maxRotation:45,font:{size:8}}},y:{grid:{color:'#1a1a2a'},min:0,max:80}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// HEATMAP
+// ════════════════════════════════════════════════════
+async function loadHeatmap() {
+  const data = await api('/api/pop_heatmap');
+  const cols = [
+    {key:'low',   label:'Low (0–25)',   color:'#FF4444'},
+    {key:'med',   label:'Med (26–50)',  color:'#FF6B35'},
+    {key:'high',  label:'High (51–75)', color:'#1DB954'},
+    {key:'viral', label:'Viral (>75)',  color:'#FFD700'},
+  ];
+  const tbl = document.getElementById('heatmap-tbl');
+  let h = `<thead><tr><th>Genre</th>${cols.map(c=>`<th style="color:${c.color}">${c.label}</th>`).join('')}</tr></thead><tbody>`;
+  data.forEach(row => {
+    h += `<tr><td>${row.genre}</td>` + cols.map(c => {
+      const v = row[c.key], alpha = Math.max(0.08, v/100*0.88);
+      const hex = Math.round(alpha*255).toString(16).padStart(2,'0');
+      return `<td><span class="hmcell" style="background:${c.color}${hex};color:${v>55?'#000':'#fff'}">${v}%</span></td>`;
+    }).join('') + '</tr>';
+  });
+  tbl.innerHTML = h + '</tbody>';
+}
+
+// ════════════════════════════════════════════════════
+// ARTIST CHARTS
+// ════════════════════════════════════════════════════
+async function loadArtistMost() {
+  const data = await api('/api/top_artists');
+  mkChart('c-art-most', {
+    type:'bar',
+    data:{labels:data.map(d=>trunc(d.artists,22)), datasets:[{label:'Track Count', data:data.map(d=>d.track_count), backgroundColor:PAL.map(c=>c+'88'), borderColor:PAL, borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{afterLabel:ctx=>`Avg Pop: ${data[ctx.dataIndex].avg_pop}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'}},y:{grid:{display:false}}}}
+  });
+}
+
+async function loadArtistPop() {
+  const data = await api('/api/top_artists_pop');
+  mkChart('c-art-pop', {
+    type:'bar',
+    data:{labels:data.map(d=>trunc(d.artists,22)), datasets:[{label:'Avg Popularity', data:data.map(d=>d.avg_pop), backgroundColor:C.gold+'88', borderColor:C.gold, borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{afterLabel:ctx=>`Tracks: ${data[ctx.dataIndex].tracks}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},min:0,max:100},y:{grid:{display:false}}}}
+  });
+}
+
+async function loadLongestTracks() {
+  const data = await api('/api/longest_tracks');
+  mkChart('c-longest', {
+    type:'bar',
+    data:{labels:data.map(d=>trunc(d.name,28)), datasets:[{label:'Duration (min)', data:data.map(d=>d.dur_min), backgroundColor:data.map((_,i)=>cool(i,10)+'88'), borderColor:data.map((_,i)=>cool(i,10)), borderWidth:1, borderRadius:5}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{afterLabel:ctx=>`${data[ctx.dataIndex].artists} · ${data[ctx.dataIndex].genre}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'minutes',font:{size:9}}},y:{grid:{display:false}}}}
+  });
+}
+
+async function loadMultiGenre() {
+  const data = await api('/api/multi_genre_artists');
+  const gc = [C.green,C.cyan,C.purple,C.gold,C.pink,C.orange,C.teal];
+  const tbl = document.getElementById('multi-genre-tbl');
+  let h = `<thead><tr><th>#</th><th>Artist</th><th>Genres</th><th>Tracks</th><th>Avg Pop</th></tr></thead><tbody>`;
+  data.forEach((a,i) => {
+    const col = gc[i%gc.length];
+    const pc  = a.avg_pop>=60?C.green:a.avg_pop>=40?C.cyan:'#8888aa';
+    h += `<tr>
+      <td>${rankBadge(i)}</td>
+      <td style="color:var(--text)">${trunc(a.artists,28)}</td>
+      <td><span class="pbadge" style="background:${col}22;color:${col};border:1px solid ${col}44">${a.genres} genres</span></td>
+      <td style="color:var(--muted)">${a.tracks}</td>
+      <td style="color:${pc};font-weight:500">${a.avg_pop}</td>
+    </tr>`;
+  });
+  tbl.innerHTML = h + '</tbody>';
+}
+
+// ════════════════════════════════════════════════════
+// ADVANCED — BUBBLE + SCATTER
+// ════════════════════════════════════════════════════
+async function loadBubble1() {
+  const data = await api('/api/genre_bubble');
+  const bubbleLabels = [{
+    id:'bLabel',
+    afterDatasetsDraw(chart) {
+      const {ctx}=chart; ctx.save();
+      chart.data.datasets[0].data.forEach((_,i)=>{
+        const m=chart.getDatasetMeta(0), p=m.data[i]; if(!p)return;
+        ctx.fillStyle='rgba(255,255,255,.75)'; ctx.font='bold 9px DM Mono';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(data[i].genre, p.x, p.y);
+      }); ctx.restore();
+    }
+  }];
+  mkChart('c-bubble1', {
+    type:'bubble',
+    data:{datasets:[{label:'Genre', data:data.map(d=>({x:d.avg_dur,y:d.avg_pop,r:Math.sqrt(d.total)*1.9})),
+      backgroundColor:data.map((_,i)=>PAL[i%PAL.length]+'77'), borderColor:data.map((_,i)=>PAL[i%PAL.length]), borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:ctx=>{const d=data[ctx.dataIndex];return[`Genre: ${d.genre}`,`Avg Duration: ${d.avg_dur}m`,`Avg Popularity: ${d.avg_pop}`,`Tracks: ${d.total}`]}}}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'Avg Duration (min)',color:C.cyan,font:{size:9}}},y:{grid:{color:'#1a1a2a'},title:{display:true,text:'Avg Popularity',color:C.green,font:{size:9}}}}},
+    plugins: bubbleLabels,
+  });
+}
+
+async function loadBubble2() {
+  const data = await api('/api/genre_diversity');
+  const bubbleLabels2 = [{
+    id:'dLabel',
+    afterDatasetsDraw(chart) {
+      const {ctx}=chart; ctx.save();
+      chart.data.datasets[0].data.forEach((_,i)=>{
+        const m=chart.getDatasetMeta(0), p=m.data[i]; if(!p)return;
+        ctx.fillStyle='rgba(255,255,255,.75)'; ctx.font='bold 9px DM Mono';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(data[i].genre, p.x, p.y);
+      }); ctx.restore();
+    }
+  }];
+  mkChart('c-bubble2', {
+    type:'bubble',
+    data:{datasets:[{label:'Genre', data:data.map(d=>({x:d.unique_artists,y:d.pop_range,r:d.avg_pop/7.5})),
+      backgroundColor:data.map((_,i)=>PAL[i%PAL.length]+'77'), borderColor:data.map((_,i)=>PAL[i%PAL.length]), borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:ctx=>{const d=data[ctx.dataIndex];return[`Genre: ${d.genre}`,`Unique Artists: ${d.unique_artists}`,`Pop Range: ${d.pop_range}`,`Avg Pop: ${d.avg_pop}`]}}}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'Unique Artists',color:C.purple,font:{size:9}}},y:{grid:{color:'#1a1a2a'},title:{display:true,text:'Popularity Range',color:C.orange,font:{size:9}}}}},
+    plugins: bubbleLabels2,
+  });
+}
+
+async function loadScatter1() {
+  const data = await api('/api/scatter_explicit_pop');
+  const low = data.filter(d=>d.exp_rate<=20).map(d=>({x:d.exp_rate,y:d.avg_pop,genre:d.genre}));
+  const mid = data.filter(d=>d.exp_rate>20&&d.exp_rate<=50).map(d=>({x:d.exp_rate,y:d.avg_pop,genre:d.genre}));
+  const hi  = data.filter(d=>d.exp_rate>50).map(d=>({x:d.exp_rate,y:d.avg_pop,genre:d.genre}));
+  const all = data.map(d=>({x:d.exp_rate,y:d.avg_pop}));
+  const {m,b} = linReg(all);
+  const xs = all.map(p=>p.x), mn=Math.min(...xs), mx=Math.max(...xs);
+  mkChart('c-scatter1', {
+    type:'scatter',
+    data:{datasets:[
+      {label:'Low <20%',  data:low, backgroundColor:C.teal+'99', borderColor:C.teal, borderWidth:1, pointRadius:6},
+      {label:'Mid 20–50%',data:mid, backgroundColor:C.gold+'99', borderColor:C.gold, borderWidth:1, pointRadius:6},
+      {label:'High >50%', data:hi,  backgroundColor:C.pink+'99', borderColor:C.pink, borderWidth:1, pointRadius:6},
+      {label:'Trendline', data:[{x:mn,y:m*mn+b},{x:mx,y:m*mx+b}], type:'line',
+       borderColor:C.cyan+'99', borderWidth:1.5, borderDash:[7,4], pointRadius:0, fill:false},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'top',labels:{padding:14,font:{size:9}}},
+        tooltip:{...TT,callbacks:{label:ctx=>ctx.dataset.label==='Trendline'?null:`${ctx.raw.genre||''}: exp ${ctx.parsed.x}% · pop ${ctx.parsed.y}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'Explicit Rate (%)',color:C.pink,font:{size:9}}},
+        y:{grid:{color:'#1a1a2a'},title:{display:true,text:'Avg Popularity',color:C.green,font:{size:9}}}}}
+  });
+}
+
+async function loadScatter2() {
+  const data = await api('/api/scatter_dur_pop');
+  const clean = data.filter(d=>d.e===0).map(d=>({x:d.x,y:d.y}));
+  const expl  = data.filter(d=>d.e===1).map(d=>({x:d.x,y:d.y}));
+  const all   = data.map(d=>({x:d.x,y:d.y}));
+  const {m,b} = linReg(all);
+  const xs=all.map(p=>p.x), mn=Math.min(...xs), mx=Math.min(Math.max(...xs),15);
+  mkChart('c-scatter2', {
+    type:'scatter',
+    data:{datasets:[
+      {label:'Clean',    data:clean, backgroundColor:C.green+'44', borderColor:C.green+'77', borderWidth:0.5, pointRadius:3},
+      {label:'Explicit', data:expl,  backgroundColor:C.red+'44',   borderColor:C.red+'77',   borderWidth:0.5, pointRadius:3},
+      {label:'Trendline',data:[{x:mn,y:m*mn+b},{x:mx,y:m*mx+b}], type:'line',
+       borderColor:C.cyan, borderWidth:2, borderDash:[7,4], pointRadius:0, fill:false},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'top',labels:{padding:14,font:{size:9}}},
+        tooltip:{...TT,callbacks:{label:ctx=>ctx.dataset.label==='Trendline'?null:`dur: ${ctx.parsed.x}m · pop: ${ctx.parsed.y}`}}},
+      scales:{x:{grid:{color:'#1a1a2a'},title:{display:true,text:'Duration (min)',color:C.cyan,font:{size:9}},min:0,max:15},
+        y:{grid:{color:'#1a1a2a'},title:{display:true,text:'Popularity',color:C.green,font:{size:9}},min:0,max:100}}}
+  });
+}
+
+// ════════════════════════════════════════════════════
+// ALL TRACKS — paginated table
+// ════════════════════════════════════════════════════
+let tracksPage = 1, tracksGenre = '', tracksSearch = '';
+
+async function loadTracks(page=1) {
+  tracksPage = page;
+  const params = new URLSearchParams({
+    page, limit:20,
+    genre: tracksGenre,
+    search: tracksSearch,
+  });
+  const res = await api(`/api/tracks?${params}`);
+  const tbody = document.getElementById('tracks-tbody');
+  document.getElementById('tracks-count').textContent = `${res.total.toLocaleString()} results`;
+
+  let h = '';
+  const offset = (page-1)*20;
+  res.data.forEach((t,i) => {
+    const col = t.popularity>=80?C.green:t.popularity>=60?C.cyan:t.popularity>=40?C.purple:'#555570';
+    h += `<tr>
+      <td style="color:var(--dim);font-size:.62rem">${offset+i+1}</td>
+      <td><span class="tname" title="${t.name}">${trunc(t.name,30)}</span></td>
+      <td><span class="tartist">${trunc(t.artists,24)}</span></td>
+      <td><span class="gtag">${t.genre}</span></td>
+      <td style="color:var(--muted);font-size:.68rem">${minsec(t.duration_ms)}</td>
+      <td>${t.explicit?'<span class="explicit-badge">E</span>':'<span class="clean-badge">C</span>'}</td>
+      <td><div class="pop-bar-wrap">
+        <div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${t.popularity}%;background:${col}"></div></div>
+        <span style="font-size:.62rem;color:${col};min-width:26px;text-align:right">${t.popularity}</span>
+      </div></td>
+    </tr>`;
+  });
+  tbody.innerHTML = h;
+
+  // Pagination
+  buildPagination(res.page, res.pages);
+}
+
+function buildPagination(current, total) {
+  const el = document.getElementById('tracks-pagination');
+  let h = `<button class="page-btn" onclick="loadTracks(${current-1})" ${current<=1?'disabled':''}>← Prev</button>`;
+
+  let start = Math.max(1, current-2), end = Math.min(total, current+2);
+  if(start>1) h += `<button class="page-btn" onclick="loadTracks(1)">1</button>${start>2?'<span style="color:var(--dim)">…</span>':''}`;
+  for(let p=start; p<=end; p++) {
+    h += `<button class="page-btn ${p===current?'active':''}" onclick="loadTracks(${p})">${p}</button>`;
+  }
+  if(end<total) h += `${end<total-1?'<span style="color:var(--dim)">…</span>':''}<button class="page-btn" onclick="loadTracks(${total})">${total}</button>`;
+
+  h += `<button class="page-btn" onclick="loadTracks(${current+1})" ${current>=total?'disabled':''}>Next →</button>`;
+  h += `<span class="page-info">Page ${current} / ${total}</span>`;
+  el.innerHTML = h;
+}
+
+async function loadGenreFilter() {
+  const genres = await api('/api/genres');
+  const sel = document.getElementById('genre-filter');
+  genres.forEach(g => {
+    const opt = document.createElement('option');
+    opt.value = g; opt.textContent = g;
+    sel.appendChild(opt);
+  });
+}
+
+// ════════════════════════════════════════════════════
+// TAB NAVIGATION
+// ════════════════════════════════════════════════════
+const tabLoaded = {};
+
+async function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
+  document.getElementById(`tab-${tab}`).classList.add('active');
+
+  if (tabLoaded[tab]) return; // tidak re-load jika sudah dimuat
+  tabLoaded[tab] = true;
+
+  if (tab === 'genre') {
+    await Promise.all([loadGenrePop(), loadGenreDur(), loadGenreExp(), loadGenreZero(), loadGenreExpClean(), loadHeatmap()]);
+  } else if (tab === 'artists') {
+    await Promise.all([loadArtistMost(), loadArtistPop(), loadLongestTracks(), loadMultiGenre()]);
+  } else if (tab === 'advanced') {
+    await Promise.all([loadBubble1(), loadBubble2(), loadScatter1(), loadScatter2()]);
+  } else if (tab === 'tracks') {
+    await loadGenreFilter();
+    await loadTracks(1);
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+// Search & filter dengan debounce
+let searchTimer;
+document.getElementById('track-search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { tracksSearch = e.target.value; loadTracks(1); }, 400);
+});
+document.getElementById('genre-filter').addEventListener('change', e => {
+  tracksGenre = e.target.value; loadTracks(1);
+});
+
+// ════════════════════════════════════════════════════
+// INITIAL LOAD — Overview tab
+// ════════════════════════════════════════════════════
+tabLoaded['overview'] = true;
+Promise.all([
+  loadKPI(),
+  loadTopTracks(),
+  loadExplicitDonut(),
+  loadPopDistribution(),
+  loadDurBuckets(),
+  loadTopAlbums(),
+]).then(() => {
+  // Fade-in cards
+  document.querySelectorAll('.card,.kpi-card').forEach((el,i) => {
+    el.style.opacity='0'; el.style.transform='translateY(16px)';
+    setTimeout(()=>{
+      el.style.transition='opacity .4s ease,transform .4s ease';
+      el.style.opacity='1'; el.style.transform='translateY(0)';
+    }, 60+i*40);
+  });
+});
+</script>
+</body>
+</html>
